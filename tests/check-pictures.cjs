@@ -72,6 +72,9 @@ const marked = (id, content = "Your account is active.") => `<table id="${id}"><
   const atRisk = email(AT_RISK["a template picture"]);
   const typedAbove = await run("onMessageSendHandler", "<div>Hi Sam,</div>" + atRisk);
   check("text typed above a template with pictures: still left as it is", typedAbove.writes === 0);
+  const forwarded = quote(AT_RISK["a template picture"]);
+  const forward = await run("onMessageSendHandler", forwarded, "Fw: Onboarding");
+  check("a forward that quotes a picture under a temporary address is left as it is", forward.writes === 0 && forward.body === forwarded);
   const sent = await run("onMessageSendHandler", atRisk);
   check("Send still goes through when styling is skipped", sent.outcome.allowEvent === true);
   const review = await run("onMessageSendHandler", atRisk, "[review] Onboarding");

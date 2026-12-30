@@ -194,6 +194,11 @@ report("callout example uses the light design", /vstx-callout-label/.test(p.elem
 p = open({});
 report("header shows the running version", p.elements.version.textContent === "Active · v" + /launchevent\.js\?v=(\d+)/.exec(pane)[1], p.elements.version.textContent);
 
+// Help
+const keepsOwnDesign = vm.runInNewContext(/var KEEPS_OWN_DESIGN = (.*);/.exec(engine)[1]);
+const markerInHelp = /<code>(id="[^"]+")<\/code>/.exec(pane);
+report("the template marker shown in Help is one the engine recognises", !!markerInHelp && keepsOwnDesign.test(`<table ${markerInHelp[1]}>`));
+
 // Theme
 report("Outlook dark theme -> dark pane", open({}, { theme: { isDarkTheme: true } }).root.getAttribute("data-theme") === "dark");
 report("Outlook light theme -> light pane", open({}, { theme: { isDarkTheme: false } }).root.getAttribute("data-theme") === "light");
