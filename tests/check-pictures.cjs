@@ -122,6 +122,25 @@ const marked = (id, content = "Your account is active.") => `<table id="${id}"><
   const mixedSent = await run("onMessageSendHandler", mixed, "Fw: Onboarding", [listed("d0ee2edb-1459")]);
   check("other pictures in the forward aren't touched", mixedSent.writes === 1 && mixedSent.body.includes(SAFE["a linked picture"]) && mixedSent.body.includes(SAFE["a picture in a reply"]));
 
+  // The words "src=" can also appear inside another attribute, which a sender controls.
+  const trap = (alt) => quote(`<img alt="${alt}" originalsrc="cid:pic-1" src="data:image/gif;base64,R0lGOD==">`);
+  for (const alt of ["a src=x onerror=run() b", "a src='x' b", "a src=cid:other b", "a originalsrc=cid:other b", "a > src=x b"]) {
+    const r = await run("onMessageSendHandler", trap(alt), "Fw: Onboarding", [listed("pic-1")]);
+    check(`only the picture's own address changes: alt="${alt}"`, r.writes === 1 && r.body.includes(`<img alt="${alt}" originalsrc="cid:pic-1" src="cid:pic-1">`));
+  }
+  // A picture tag can also be mere text inside another element's attribute; new quotes there would end that attribute.
+  for (const [before, after] of [
+    ['<a title="<img originalsrc=cid:pic-1 src=blob:x onerror=run()>">b</a>', '<a title="<img originalsrc=cid:pic-1 src=cid:pic-1 onerror=run()>">b</a>'],
+    [`<a title="<img originalsrc='cid:pic-1' src='blob:x' onerror=run()>">b</a>`, `<a title="<img originalsrc='cid:pic-1' src='cid:pic-1' onerror=run()>">b</a>`],
+  ]) {
+    const r = await run("onMessageSendHandler", quote(before), "Fw: Onboarding", [listed("pic-1")]);
+    check(`quotes stay as they were: ${before}`, r.writes === 1 && r.body.includes(after));
+  }
+  const valueless = await run("onMessageSendHandler", quote('<img originalsrc="cid:pic-1" src>'), "Fw: Onboarding", [listed("pic-1")]);
+  check("a picture whose src has no value is left as it is", valueless.writes === 0);
+  const twice = await run("onMessageSendHandler", quote('<img alt="a"src="blob:x" originalsrc="cid:pic-1" src="cid:pic-1">'), "Fw: Onboarding", [listed("pic-1")]);
+  check("the first of two addresses counts, as in a browser", twice.writes === 1 && twice.body.includes('<img alt="a"src="cid:pic-1" originalsrc="cid:pic-1" src="cid:pic-1">'));
+
   const workaround = marked("x_vstx-bar", SAFE["a linked picture"]);
   const kept = await run("onMessageSendHandler", workaround);
   check("templates that open with x_vstx-bar are still left alone", kept.writes === 0 && kept.body === workaround);
