@@ -1,0 +1,100 @@
+// An email whose embedded pictures Outlook would drop must be left as it is, and other pictures must not stop the
+// styling. Also covers the vstx-plain marker. Usage: node tests/check-pictures.cjs site/launchevent.js
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(process.argv[2], "utf8");
+const ok = (value) => ({ status: "succeeded", value });
+
+async function run(handler, body, subject = "Onboarding") {
+  const state = { body, subject, writes: 0, notice: "", handlers: {} };
+  const item = {
+    subject: { getAsync: (cb) => cb(ok(state.subject)), setAsync: (value, cb) => { state.subject = value; cb(ok()); } },
+    body: {
+      getTypeAsync: (cb) => cb(ok("html")),
+      getAsync: (_type, cb) => cb(ok(state.body)),
+      setAsync: (html, _options, cb) => { state.body = html; state.writes++; cb(ok()); },
+    },
+    getAttachmentsAsync: (cb) => cb(ok([{ isInline: false }])),
+    notificationMessages: { replaceAsync: (_key, value, cb) => { state.notice = value.message; if (cb) cb(ok()); } },
+  };
+  const Office = {
+    actions: { associate: (name, fn) => { state.handlers[name] = fn; } },
+    AsyncResultStatus: { Succeeded: "succeeded" },
+    CoercionType: { Html: "html", Text: "text" },
+    MailboxEnums: { SendModeOverride: { PromptUser: "promptUser" }, ItemNotificationMessageType: {} },
+    context: { mailbox: { item }, requirements: { isSetSupported: () => true } },
+  };
+  const context = { Office, Promise, String };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  state.outcome = await new Promise((resolve) => state.handlers[handler]({ completed: resolve }));
+  return state;
+}
+
+const check = (name, passed) => {
+  console.log((passed ? "PASS " : "FAIL ") + name);
+  if (!passed) process.exitCode = 1;
+};
+
+// What getAsync returned in Outlook on the web on 2026-12-30 (ids shortened).
+const rest = 'data-imagetype="AttachmentByCid" data-custom="AAk" width="600" height="126"';
+const AT_RISK = {
+  "a template picture": `<img src="blob:https://outlook.cloud.microsoft/8b03" alt="Logo" originalsrc="cid:header@versatex" ${rest}>`,
+  "a template picture still loading": `<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAA" originalsrc="cid:hexagon@versatex" ${rest}>`,
+  "a temporary address with no real one": '<img src="blob:https://outlook.cloud.microsoft/8b03" alt="Logo">',
+};
+const SAFE = {
+  "a picture in a reply": `<img src="cid:d8af5631" alt="Logo" originalsrc="cid:d8af5631" ${rest}>`,
+  "a linked picture": '<img src="https://example.com/logo.png">',
+  "a linked picture shown through a proxy": '<img src="https://proxy.example/1" originalsrc="https://example.com/logo.png">',
+  "a data: picture": '<img src="data:image/png;base64,iVBORw0KGgo=">',
+};
+const email = (img) => `<table role="presentation"><tr><td>${img}</td></tr><tr><td>Hello, your account is active.</td></tr></table>`;
+const quote = (content) => `<div>Thanks, received.</div><div id="divRplyFwdMsg">From: Sam</div><div>${content}</div>`;
+const marked = (id, content = "Your account is active.") => `<table id="${id}"><tr><td>${content}</td></tr></table>`;
+
+(async () => {
+  for (const handler of ["onMessageSendHandler", "previewStyle"]) {
+    for (const [name, img] of Object.entries(AT_RISK)) {
+      const body = email(img);
+      const r = await run(handler, body);
+      check(`${handler}: ${name} leaves the email as it is`, r.writes === 0 && r.body === body);
+    }
+    for (const [name, img] of Object.entries(SAFE)) {
+      for (const [place, body] of [["own text", email(img)], ["quoted thread", quote(img)]]) {
+        const r = await run(handler, body);
+        check(`${handler}: ${name} in the ${place} is kept and the email styled`, r.writes === 1 && r.body.includes("vstx-bar") && r.body.includes(img));
+      }
+    }
+  }
+
+  const atRisk = email(AT_RISK["a template picture"]);
+  const typedAbove = await run("onMessageSendHandler", "<div>Hi Sam,</div>" + atRisk);
+  check("text typed above a template with pictures: still left as it is", typedAbove.writes === 0);
+  const sent = await run("onMessageSendHandler", atRisk);
+  check("Send still goes through when styling is skipped", sent.outcome.allowEvent === true);
+  const review = await run("onMessageSendHandler", atRisk, "[review] Onboarding");
+  check("[review] still pauses when a picture stops the styling, and says why",
+    review.writes === 0 && review.outcome.allowEvent === false && /picture/.test(review.outcome.errorMessage) && review.subject === "Onboarding");
+  const applied = await run("previewStyle", atRisk);
+  check("Apply email style says why the email was left alone", /picture/.test(applied.notice));
+
+  for (const id of ["vstx-plain", "x_vstx-plain", "x_x_vstx-plain"]) {
+    const body = "<div>Hi Sam,</div>" + marked(id);
+    const r = await run("onMessageSendHandler", body);
+    check(`${id}: left as it is, even with text typed above`, r.writes === 0 && r.body === body && r.outcome.allowEvent === true);
+  }
+  const markedApply = await run("previewStyle", marked("x_vstx-plain"));
+  check("vstx-plain: Apply email style says the email keeps its own design", markedApply.writes === 0 && /own design/.test(markedApply.notice));
+  const replyToMarked = await run("onMessageSendHandler", quote(marked("x_vstx-plain")));
+  check("a marker in the quoted thread doesn't switch off the reply's style", replyToMarked.writes === 1 && replyToMarked.body.includes("vstx-bar"));
+  for (const other of ['<div id="vstx-plainer">Hello</div>', "<div>id=vstx-plain</div>"]) {
+    const r = await run("onMessageSendHandler", other);
+    check(`not a marker: ${other}`, r.writes === 1);
+  }
+
+  const workaround = marked("x_vstx-bar", SAFE["a linked picture"]);
+  const kept = await run("onMessageSendHandler", workaround);
+  check("templates that open with x_vstx-bar are still left alone", kept.writes === 0 && kept.body === workaround);
+})();

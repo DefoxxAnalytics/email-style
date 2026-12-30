@@ -20,6 +20,7 @@ const suites = [
   ["check-pasted", [engine]],
   ["check-brands", [engine, site]],
   ["check-hardening", [engine]],
+  ["check-pictures", [engine]],
 ];
 const legacy = ["check-nested", "check-numbered", "check-design-b", "check-edge-cases", "check-new-features", "check-bare-title", "check-reply", "check-subject"];
 const LEGACY_PROBLEM = /error|text lost: [^n]|balanced: false|untouched: false|intact: false|styled: false|branded: false|stable: false|restyled: false|undefined|: false$/i;

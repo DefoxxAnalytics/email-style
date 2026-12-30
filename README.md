@@ -114,6 +114,10 @@ KPI arrows show direction only and are always black. Green, amber and red come o
 
 Both tags are removed from the subject before the email goes out. A tag that was already in the subject of an email you reply to or forward (for example `RE: [Review] Contract`) is the other person's: it stays in the subject and does nothing. Add your own tag to use it.
 
+### Templates with their own design
+
+An email that contains an element with the id `vstx-plain`, for example `<table id="vstx-plain">`, goes out as designed: no brand bar, signature or text styling. It works wherever the element sits, so people can type above the design. A marker in the quoted thread is ignored, so replies to such an email are still styled.
+
 ### Buttons and settings
 
 In a new email or invite, the **Email style** group has two buttons:
@@ -124,7 +128,7 @@ In a new email or invite, the **Email style** group has two buttons:
   - **Formatting:** one switch per feature, saved as soon as you flip it, each with an example drawn by the real engine.
   - **Help:** the cheat sheet above.
 
-The pane follows Outlook's dark theme when Outlook reports it, otherwise the system setting. Its header shows the running version ("Active · v37").
+The pane follows Outlook's dark theme when Outlook reports it, otherwise the system setting. Its header shows the running version ("Active · v38").
 
 Settings are stored in Outlook `roamingSettings`, so they follow your mailbox across devices:
 
@@ -137,6 +141,7 @@ Settings are stored in Outlook `roamingSettings`, so they follow your mailbox ac
 - **Permissions:** `ReadWriteItem`, the minimum needed to read and rewrite the email you are sending.
 - **What is fetched:** Outlook loads the add-in files from GitHub Pages, and Microsoft's `office.js` from Microsoft's CDN. Recipients' mail clients load the logo and motif images from GitHub Pages, like any image in an email.
 - **No lost words:** before anything is sent, the styled text is compared word by word with what you wrote. If styling would drop a word, your part goes out with fonts and colours only. If even that would lose a word, it goes out exactly as written.
+- **No lost pictures:** Outlook drops the embedded pictures of an email started from an Outlook template when an add-in rewrites the body. Such an email goes out exactly as it is, unstyled. Pictures in replies survive, so replies are styled as usual.
 - **Buttons never name the wrong site:** a link that hides its real destination (a user name before `@`, as in `https://sharepoint.com:x@evil.example`, or lookalike letters in the site name) is left as a plain link rather than turned into a button.
 - **Send is never stuck:** if styling fails, Outlook offers to send the email as it is. A failed attachment lookup never blocks Send.
 - **Re-sending is safe:** once a draft has the style (Apply email style, or a `[review]` pause), a later Apply or Send never adds a second frame or doubles the headings' accents. What you add afterwards, such as a pasted paragraph, a new list, or a line typed at the very top, gets the style too; what is already styled stays exactly as it is. The add-in leaves a note on the draft to remember that it styled it. Outlook versions without these notes fall back to spotting the brand bar at the top of the email, and anything added later goes out as typed.
@@ -169,7 +174,7 @@ flowchart TD
     D --> F
     F --> G{"Mentions an attachment<br/>but none attached?"}
     G -- yes --> H["Prompt: Send anyway / Don't send"]
-    G -- no --> I{"[review] and newly styled?"}
+    G -- no --> I{"[review], and newly styled<br/>or left alone for a picture?"}
     I -- yes --> J[Pause once so the sender can check]
     I -- no --> K[Email is sent]
 ```
@@ -213,6 +218,7 @@ Every generated element carries a `vstx-` class or id, so later passes skip it.
 │   ├── check-*.cjs              suites, loaded against site/launchevent.js in a Node vm
 │   ├── check-brands.cjs         which company look each sender gets, and that its images exist
 │   ├── check-hardening.cjs      edge cases: Outlook failures, generated emails, injection, damaged settings
+│   ├── check-pictures.cjs       template pictures are never lost; the vstx-plain marker
 │   ├── diff-resend.cjs          sending twice gives the same email
 │   ├── render-*.cjs             write previews to tests/preview/ (git-ignored)
 │   └── serve-static.cjs         serves the previews locally
@@ -311,6 +317,7 @@ These are deliberate decisions. Keep them unless the team agrees a change.
 
 ## Known limits
 
+- An email started from an Outlook **template with embedded pictures** goes out unstyled; use linked (`https:`) pictures in a template that should be styled.
 - Emails written in the **Outlook phone app** aren't styled: mobile Outlook can't run on-Send add-ins. Received emails look fine on phones.
 - **Classic Outlook for Windows** isn't a supported sending client. How styled emails look to classic Outlook readers has been checked only through Word renders, not in the real app.
 - Emails aren't adapted for **dark mode** readers; transparent images were chosen over baked backgrounds. The settings pane does follow dark mode.
@@ -347,6 +354,7 @@ The engine started as the Versatex Email Style add-in and was copied here at v34
 | v35 | 2026-11-20 | Edge-case fixes from a full review, guarded by a new suite (check-hardening.cjs). Nothing the sender wrote is lost: two links on one line stay two links instead of becoming one button; bold lines, KPI lines and buttons keep their links, @mentions and pictures; an all-bold list or table stays a list or table. A button never shows one site and opens another. A pasted part of a received styled email no longer switches off your own frame. Word's quoted font names and characters such as ’ or é in headings come through intact. CSS no longer sets off the attachment reminder. 'Last, First (note)' becomes 'First Last (note)'. Styling an email again changes nothing. Large emails style in a fraction of a second (1.9 MB: 12.6 s before, 0.3 s now). Send always finishes exactly once, even when Outlook misbehaves |
 | v36 | 2026-11-24 | Apply email style then Send, or Send after a `[review]` pause, no longer adds a second frame and doubles the headings' accents. Each time an add-in sets the body, Outlook adds `x_` to every id and drops the classes, so v35 didn't recognise its own frame on the second pass. A draft whose brand bar comes first now goes out exactly as it is (`styledEarlierInThisDraft`). Found in real emails sent while both style add-ins were installed. 4 new checks, and every generated email is also checked after Outlook's rewrite |
 | v37 | 2026-11-24 | The add-in leaves notes on each draft (`sessionData`, Mailbox 1.11). With the "styled" note, a later pass (Apply again, or Send) never adds a second frame, even when text was typed above the band, and styles what was added since: new paragraphs, lists and tables, and a line typed at the very top, which Outlook puts inside the band's 6px cell (seen in a real draft) and which now moves just below the band. Styled blocks stay byte for byte, and nothing after the signature is touched, since Outlook's rewrite can hide where the quoted thread starts. With the opening-subject note, a `[review]` or `[plain]` tag already in a reply's or forward's subject no longer pauses Send or skips the style, and stays in the subject. Without notes the add-in works as in v36. 26 new checks, including two drafts captured from Outlook on the web, and every generated email is also checked for a later pass with and without an addition |
+| v38 | 2026-12-30 | An email started from an Outlook template with embedded pictures is left as it is, because Outlook drops those pictures when the body is set. Writing back the `cid:` address was tried in Outlook on the web and failed (`AttNotFound`), and Outlook does not list the pictures as attachments, so they cannot be re-attached. `[review]` still pauses and says why. New `vstx-plain` marker for templates that keep their own design. Guarded by check-pictures.cjs |
 
 ---
 
