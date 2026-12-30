@@ -128,7 +128,7 @@ In a new email or invite, the **Email style** group has two buttons:
   - **Formatting:** one switch per feature, saved as soon as you flip it, each with an example drawn by the real engine.
   - **Help:** the cheat sheet above.
 
-The pane follows Outlook's dark theme when Outlook reports it, otherwise the system setting. Its header shows the running version ("Active · v41").
+The pane follows Outlook's dark theme when Outlook reports it, otherwise the system setting. Its header shows the running version ("Active · v42").
 
 Settings are stored in Outlook `roamingSettings`, so they follow your mailbox across devices:
 
@@ -358,6 +358,7 @@ The engine started as the Versatex Email Style add-in and was copied here at v34
 | v39 | 2026-12-30 | The Help tab explains which emails are left as they are to protect embedded pictures (forwards and templates), and the `vstx-plain` marker. Styling a forward was tried in Outlook on the web with the v38 protection switched off: the forwarded picture was lost, so forwards need it too. The styling itself is unchanged |
 | v40 | 2026-12-30 | Forwards with embedded pictures are styled again. Outlook gives their pictures temporary addresses, as it does for templates, but also lists them as attachments, so each picture whose `cid:` matches an attachment's `contentId` gets its permanent address back before the body is written. If any picture has no match, the email is left as it is. Corrects the v39 note that such pictures are never listed |
 | v41 | 2026-12-30 | Security fix for v40: when a forwarded picture gets its permanent address back, only its real `src` attribute is changed. v40 could change the words `src=` inside another attribute, such as `alt`, which let the sender of the original email add attributes to the picture |
+| v42 | 2026-12-30 | Completes the v41 security fix: the email is read strictly from the start, so text that only looks like a picture tag is never changed. If a browser might read the HTML differently, the forward goes out unstyled |
 
 ---
 

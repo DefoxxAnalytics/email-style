@@ -128,18 +128,31 @@ const marked = (id, content = "Your account is active.") => `<table id="${id}"><
     const r = await run("onMessageSendHandler", trap(alt), "Fw: Onboarding", [listed("pic-1")]);
     check(`only the picture's own address changes: alt="${alt}"`, r.writes === 1 && r.body.includes(`<img alt="${alt}" originalsrc="cid:pic-1" src="cid:pic-1">`));
   }
-  // A picture tag can also be mere text inside another element's attribute; new quotes there would end that attribute.
-  for (const [before, after] of [
-    ['<a title="<img originalsrc=cid:pic-1 src=blob:x onerror=run()>">b</a>', '<a title="<img originalsrc=cid:pic-1 src=cid:pic-1 onerror=run()>">b</a>'],
-    [`<a title="<img originalsrc='cid:pic-1' src='blob:x' onerror=run()>">b</a>`, `<a title="<img originalsrc='cid:pic-1' src='cid:pic-1' onerror=run()>">b</a>`],
+  // Text that looks like a picture tag, or HTML that browsers may read in two ways, leaves the whole email alone.
+  const real = waiting("pic-1");
+  for (const unclear of [
+    '<a title="<img originalsrc=cid:pic-1 src=blob:x onerror=run()>">b</a>',
+    '<a title="<img originalsrc=cid:pic-1 src=">b</a><b title=" onclick=run() >">c</b>',
+    '<a title="<img originalsrc=cid:pic-1 src=" class=" onclick=run() >">b</a>',
+    '<a title="<img originalsrc=cid:pic-1 src="blob:x=" onclick=run() >">b</a>',
+    '<style><img title="</style><b title="></style>">c</b>',
+    '<!--><img title="--><b title=">">c</b>',
+    '<!-- a --!><img title="--><b title=">">c</b>',
+    "<p>1 <2</p>",
+    '<b title=x/y="><i title=" ><img originalsrc=cid:pic-1 src=blob:x onclick=run()>">c</i></b>',
+    '<b title=x\u00a0y="><i title=" ><img originalsrc=cid:pic-1 src=blob:x onclick=run()>">c</i></b>',
+    '<b title=x\u000by="><i title=" ><img originalsrc=cid:pic-1 src=blob:x onclick=run()>">c</i></b>',
   ]) {
-    const r = await run("onMessageSendHandler", quote(before), "Fw: Onboarding", [listed("pic-1")]);
-    check(`quotes stay as they were: ${before}`, r.writes === 1 && r.body.includes(after));
+    const r = await run("onMessageSendHandler", quote(unclear + real), "Fw: Onboarding", [listed("pic-1")]);
+    check(`a forward is left as it is when it holds ${unclear}`, r.writes === 0);
   }
+  const usual = '<!--[if mso]><table><tr><td><![endif]--><style type="text/css"><!-- p > a { color: red } --></style><p title="1 < 2">c<br/></p>';
+  const usualSent = await run("onMessageSendHandler", quote(usual + real), "Fw: Onboarding", [listed("pic-1")]);
+  check("the comments and styles of an ordinary email don't stop the styling", usualSent.writes === 1 && usualSent.body.includes('src="cid:pic-1"'));
   const valueless = await run("onMessageSendHandler", quote('<img originalsrc="cid:pic-1" src>'), "Fw: Onboarding", [listed("pic-1")]);
   check("a picture whose src has no value is left as it is", valueless.writes === 0);
-  const twice = await run("onMessageSendHandler", quote('<img alt="a"src="blob:x" originalsrc="cid:pic-1" src="cid:pic-1">'), "Fw: Onboarding", [listed("pic-1")]);
-  check("the first of two addresses counts, as in a browser", twice.writes === 1 && twice.body.includes('<img alt="a"src="cid:pic-1" originalsrc="cid:pic-1" src="cid:pic-1">'));
+  const twice = await run("onMessageSendHandler", quote('<img alt="a" src="blob:x" originalsrc="cid:pic-1" src="cid:pic-1">'), "Fw: Onboarding", [listed("pic-1")]);
+  check("the first of two addresses counts, as in a browser", twice.writes === 1 && twice.body.includes('<img alt="a" src="cid:pic-1" originalsrc="cid:pic-1" src="cid:pic-1">'));
 
   const workaround = marked("x_vstx-bar", SAFE["a linked picture"]);
   const kept = await run("onMessageSendHandler", workaround);
