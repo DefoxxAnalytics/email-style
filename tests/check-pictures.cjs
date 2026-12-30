@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const source = fs.readFileSync(process.argv[2], "utf8");
 const ok = (value) => ({ status: "succeeded", value });
 
-async function run(handler, body, subject = "Onboarding") {
+async function run(handler, body, subject = "Onboarding", attachments = [{ isInline: false, contentId: null }]) {
   const state = { body, subject, writes: 0, notice: "", handlers: {} };
   const item = {
     subject: { getAsync: (cb) => cb(ok(state.subject)), setAsync: (value, cb) => { state.subject = value; cb(ok()); } },
@@ -15,7 +15,7 @@ async function run(handler, body, subject = "Onboarding") {
       getAsync: (_type, cb) => cb(ok(state.body)),
       setAsync: (html, _options, cb) => { state.body = html; state.writes++; cb(ok()); },
     },
-    getAttachmentsAsync: (cb) => cb(ok([{ isInline: false }])),
+    getAttachmentsAsync: (cb) => cb(attachments ? ok(attachments) : { status: "failed", error: { message: "boom" } }),
     notificationMessages: { replaceAsync: (_key, value, cb) => { state.notice = value.message; if (cb) cb(ok()); } },
   };
   const Office = {
@@ -72,9 +72,6 @@ const marked = (id, content = "Your account is active.") => `<table id="${id}"><
   const atRisk = email(AT_RISK["a template picture"]);
   const typedAbove = await run("onMessageSendHandler", "<div>Hi Sam,</div>" + atRisk);
   check("text typed above a template with pictures: still left as it is", typedAbove.writes === 0);
-  const forwarded = quote(AT_RISK["a template picture"]);
-  const forward = await run("onMessageSendHandler", forwarded, "Fw: Onboarding");
-  check("a forward that quotes a picture under a temporary address is left as it is", forward.writes === 0 && forward.body === forwarded);
   const sent = await run("onMessageSendHandler", atRisk);
   check("Send still goes through when styling is skipped", sent.outcome.allowEvent === true);
   const review = await run("onMessageSendHandler", atRisk, "[review] Onboarding");
@@ -96,6 +93,34 @@ const marked = (id, content = "Your account is active.") => `<table id="${id}"><
     const r = await run("onMessageSendHandler", other);
     check(`not a marker: ${other}`, r.writes === 1);
   }
+
+  // A forward, as Outlook on the web returned it on 2026-12-30: placeholder pictures, each listed as an attachment.
+  const waiting = (cid) => `<img data-imagetype="AttachmentByCid" originalsrc="cid:${cid}" naturalwidth="0" src="data:image/gif;base64,R0lGOD==" style="max-width:746px">`;
+  const listed = (contentId) => ({ isInline: true, contentId });
+  const file = { isInline: null, contentId: null };
+  const twoPictures = quote(waiting("d0ee2edb-1459") + waiting("8055f780-c875"));
+  for (const handler of ["onMessageSendHandler", "previewStyle"]) {
+    const forward = await run(handler, twoPictures, "Fw: Onboarding", [listed("d0ee2edb-1459"), file, listed("8055f780-c875")]);
+    check(`${handler}: a forward whose pictures are all attached is styled, with their permanent addresses`,
+      forward.writes === 1 && forward.body.includes("vstx-bar") && !forward.body.includes('src="data:') &&
+      forward.body.includes(' src="cid:d0ee2edb-1459"') && forward.body.includes(' src="cid:8055f780-c875"'));
+    for (const [name, attachments] of [
+      ["one picture isn't attached", [listed("d0ee2edb-1459"), file]],
+      ["the attachments have other ids", [listed("d0ee2edb"), listed("8055f780-c875-1")]],
+      ["Outlook gives no content ids", [{ isInline: true }, { isInline: true }]],
+      ["the attachment lookup fails", null],
+    ]) {
+      const r = await run(handler, twoPictures, "Fw: Onboarding", attachments);
+      check(`${handler}: a forward is left as it is when ${name}`, r.writes === 0 && r.body === twoPictures);
+    }
+  }
+  const loaded = await run("onMessageSendHandler", quote(AT_RISK["a template picture"]), "Fw: Onboarding", [listed("header@versatex")]);
+  check("a forwarded picture that has loaded (blob:) gets its permanent address too", loaded.writes === 1 && loaded.body.includes(' src="cid:header@versatex"') && !loaded.body.includes("blob:"));
+  const noAddress = await run("onMessageSendHandler", quote(AT_RISK["a temporary address with no real one"]), "Fw: Onboarding", [listed("header@versatex")]);
+  check("a picture with no permanent address still stops the styling", noAddress.writes === 0);
+  const mixed = quote(waiting("d0ee2edb-1459") + SAFE["a linked picture"] + SAFE["a picture in a reply"]);
+  const mixedSent = await run("onMessageSendHandler", mixed, "Fw: Onboarding", [listed("d0ee2edb-1459")]);
+  check("other pictures in the forward aren't touched", mixedSent.writes === 1 && mixedSent.body.includes(SAFE["a linked picture"]) && mixedSent.body.includes(SAFE["a picture in a reply"]));
 
   const workaround = marked("x_vstx-bar", SAFE["a linked picture"]);
   const kept = await run("onMessageSendHandler", workaround);

@@ -128,7 +128,7 @@ In a new email or invite, the **Email style** group has two buttons:
   - **Formatting:** one switch per feature, saved as soon as you flip it, each with an example drawn by the real engine.
   - **Help:** the cheat sheet above.
 
-The pane follows Outlook's dark theme when Outlook reports it, otherwise the system setting. Its header shows the running version ("Active · v39").
+The pane follows Outlook's dark theme when Outlook reports it, otherwise the system setting. Its header shows the running version ("Active · v40").
 
 Settings are stored in Outlook `roamingSettings`, so they follow your mailbox across devices:
 
@@ -141,7 +141,7 @@ Settings are stored in Outlook `roamingSettings`, so they follow your mailbox ac
 - **Permissions:** `ReadWriteItem`, the minimum needed to read and rewrite the email you are sending.
 - **What is fetched:** Outlook loads the add-in files from GitHub Pages, and Microsoft's `office.js` from Microsoft's CDN. Recipients' mail clients load the logo and motif images from GitHub Pages, like any image in an email.
 - **No lost words:** before anything is sent, the styled text is compared word by word with what you wrote. If styling would drop a word, your part goes out with fonts and colours only. If even that would lose a word, it goes out exactly as written.
-- **No lost pictures:** Outlook drops the embedded pictures of a forward, or of an email started from an Outlook template, when an add-in rewrites the body. Such an email goes out exactly as it is, unstyled. Pictures in replies survive, so replies are styled as usual.
+- **No lost pictures:** Outlook drops the embedded pictures of an email started from an Outlook template when an add-in rewrites the body. Such an email goes out exactly as it is, unstyled. Pictures in a forward are kept by writing back their permanent `cid:` addresses, after checking that each one is an attachment of the draft. Pictures in replies survive, so replies are styled as usual.
 - **Buttons never name the wrong site:** a link that hides its real destination (a user name before `@`, as in `https://sharepoint.com:x@evil.example`, or lookalike letters in the site name) is left as a plain link rather than turned into a button.
 - **Send is never stuck:** if styling fails, Outlook offers to send the email as it is. A failed attachment lookup never blocks Send.
 - **Re-sending is safe:** once a draft has the style (Apply email style, or a `[review]` pause), a later Apply or Send never adds a second frame or doubles the headings' accents. What you add afterwards, such as a pasted paragraph, a new list, or a line typed at the very top, gets the style too; what is already styled stays exactly as it is. The add-in leaves a note on the draft to remember that it styled it. Outlook versions without these notes fall back to spotting the brand bar at the top of the email, and anything added later goes out as typed.
@@ -317,7 +317,7 @@ These are deliberate decisions. Keep them unless the team agrees a change.
 
 ## Known limits
 
-- A **forward** of an email with embedded pictures goes out unstyled, and so does an email started from an Outlook **template with embedded pictures**; use linked (`https:`) pictures in a template that should be styled.
+- An email started from an Outlook **template with embedded pictures** goes out unstyled, and so does a **forward** if Outlook does not list all its embedded pictures as attachments; use linked (`https:`) pictures in a template that should be styled.
 - Emails written in the **Outlook phone app** aren't styled: mobile Outlook can't run on-Send add-ins. Received emails look fine on phones.
 - **Classic Outlook for Windows** isn't a supported sending client. How styled emails look to classic Outlook readers has been checked only through Word renders, not in the real app.
 - Emails aren't adapted for **dark mode** readers; transparent images were chosen over baked backgrounds. The settings pane does follow dark mode.
@@ -356,6 +356,7 @@ The engine started as the Versatex Email Style add-in and was copied here at v34
 | v37 | 2026-11-24 | The add-in leaves notes on each draft (`sessionData`, Mailbox 1.11). With the "styled" note, a later pass (Apply again, or Send) never adds a second frame, even when text was typed above the band, and styles what was added since: new paragraphs, lists and tables, and a line typed at the very top, which Outlook puts inside the band's 6px cell (seen in a real draft) and which now moves just below the band. Styled blocks stay byte for byte, and nothing after the signature is touched, since Outlook's rewrite can hide where the quoted thread starts. With the opening-subject note, a `[review]` or `[plain]` tag already in a reply's or forward's subject no longer pauses Send or skips the style, and stays in the subject. Without notes the add-in works as in v36. 26 new checks, including two drafts captured from Outlook on the web, and every generated email is also checked for a later pass with and without an addition |
 | v38 | 2026-12-30 | An email started from an Outlook template with embedded pictures is left as it is, because Outlook drops those pictures when the body is set. Writing back the `cid:` address was tried in Outlook on the web and failed (`AttNotFound`), and Outlook does not list the pictures as attachments, so they cannot be re-attached. `[review]` still pauses and says why. New `vstx-plain` marker for templates that keep their own design. Guarded by check-pictures.cjs |
 | v39 | 2026-12-30 | The Help tab explains which emails are left as they are to protect embedded pictures (forwards and templates), and the `vstx-plain` marker. Styling a forward was tried in Outlook on the web with the v38 protection switched off: the forwarded picture was lost, so forwards need it too. The styling itself is unchanged |
+| v40 | 2026-12-30 | Forwards with embedded pictures are styled again. Outlook gives their pictures temporary addresses, as it does for templates, but also lists them as attachments, so each picture whose `cid:` matches an attachment's `contentId` gets its permanent address back before the body is written. If any picture has no match, the email is left as it is. Corrects the v39 note that such pictures are never listed |
 
 ---
 
